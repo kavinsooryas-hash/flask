@@ -6,7 +6,10 @@
   <ul>
     {% if g.user %}
       <li><span>{{ g.user['username'] }}</span>
-      <li><a href="{{ url_for('auth.logout') }}">Log Out</a>
+      <li>
+        <form action="{{ url_for('auth.logout') }}" method="post">
+          <input type="submit" value="Log Out">
+        </form>
     {% else %}
       <li><a href="{{ url_for('auth.register') }}">Register</a>
       <li><a href="{{ url_for('auth.login') }}">Log In</a>

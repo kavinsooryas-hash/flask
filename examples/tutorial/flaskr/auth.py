@@ -15,6 +15,10 @@ from .db import get_db
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
+USERNAME_MAX_LENGTH = 128
+PASSWORD_MAX_LENGTH = 128
+_dummy_password_hash = generate_password_hash("invalid")
+
 
 def login_required(view):
     """View decorator that redirects anonymous users to the login page."""
@@ -51,15 +55,19 @@ def register():
     password for security.
     """
     if request.method == "POST":
-        username = request.form["username"]
-        password = request.form["password"]
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
         db = get_db()
         error = None
 
         if not username:
             error = "Username is required."
+        elif len(username) > USERNAME_MAX_LENGTH:
+            error = f"Username must be at most {USERNAME_MAX_LENGTH} characters."
         elif not password:
             error = "Password is required."
+        elif len(password) > PASSWORD_MAX_LENGTH:
+            error = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
 
         if error is None:
             try:
@@ -71,7 +79,7 @@ def register():
             except db.IntegrityError:
                 # The username was already taken, which caused the
                 # commit to fail. Show a validation error.
-                error = f"User {username} is already registered."
+                error = "User is already registered."
             else:
                 # Success, go to the login page.
                 return redirect(url_for("auth.login"))
@@ -85,18 +93,27 @@ def register():
 def login():
     """Log in a registered user by adding the user id to the session."""
     if request.method == "POST":
-        username = request.form["username"]
-        password = request.form["password"]
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
         db = get_db()
         error = None
-        user = db.execute(
-            "SELECT * FROM user WHERE username = ?", (username,)
-        ).fetchone()
 
-        if user is None:
-            error = "Incorrect username."
-        elif not check_password_hash(user["password"], password):
-            error = "Incorrect password."
+        if not username:
+            error = "Username is required."
+        elif len(username) > USERNAME_MAX_LENGTH:
+            error = f"Username must be at most {USERNAME_MAX_LENGTH} characters."
+        elif not password:
+            error = "Password is required."
+        elif len(password) > PASSWORD_MAX_LENGTH:
+            error = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
+        else:
+            user = db.execute(
+                "SELECT * FROM user WHERE username = ?", (username,)
+            ).fetchone()
+            password_hash = user["password"] if user is not None else _dummy_password_hash
+
+            if user is None or not check_password_hash(password_hash, password):
+                error = "Invalid username or password."
 
         if error is None:
             # store the user id in a new session and return to the index
@@ -109,7 +126,7 @@ def login():
     return render_template("auth/login.html")
 
 
-@bp.route("/logout")
+@bp.route("/logout", methods=("POST",))
 def logout():
     """Clear the current session, including the stored user id."""
     session.clear()
